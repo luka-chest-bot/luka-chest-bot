@@ -114,15 +114,4 @@ async function openChest(chestNumber) {
         await loadChests();
         
         // Возвращаем текст обратно, так как loadChests его стер
-        statusElement.textContent = `Ваш приз: ${data.prize}`;
-
-    } catch (error) {
-        statusElement.textContent = "Ошибка: " + error.message;
-        console.error(error);
-    }
-}
-
-        loadChests();
-    </script>
-</body>
-</html>
+        statusElement.textContent = 
