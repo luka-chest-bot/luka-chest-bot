@@ -16,12 +16,11 @@ DB_PATH = DATA_DIR / "chests.db"
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "8103392209"))
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://luka-chest-bot.onrender.com").rstrip("/")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://luka-chest-bot-af4s.onrender.com").rstrip("/")
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 
 
-# ---------- База данных ----------
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -30,7 +29,6 @@ def get_db():
 
 def init_db():
     with get_db() as conn:
-        # Пользователи
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 telegram_id INTEGER PRIMARY KEY,
@@ -41,7 +39,6 @@ def init_db():
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        # Индивидуальные сундуки для каждого пользователя
         conn.execute("""
             CREATE TABLE IF NOT EXISTS user_chests (
                 telegram_id INTEGER,
@@ -51,7 +48,6 @@ def init_db():
                 PRIMARY KEY (telegram_id, chest_number)
             )
         """)
-        # Одноразовые коды доступа
         conn.execute("""
             CREATE TABLE IF NOT EXISTS access_codes (
                 code TEXT PRIMARY KEY,
@@ -60,7 +56,6 @@ def init_db():
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        # Пользователи, которым открыт доступ
         conn.execute("""
             CREATE TABLE IF NOT EXISTS allowed_users (
                 telegram_id INTEGER PRIMARY KEY,
@@ -71,7 +66,6 @@ def init_db():
 
 
 def generate_chests_for_user(telegram_id):
-    """Создаёт 25 сундуков с призами по распределению."""
     prizes = (
         ["скидка 5 рублей"] * 4 +
         ["скидка 3 рубля"] * 5 +
@@ -96,7 +90,6 @@ def generate_chests_for_user(telegram_id):
 
 
 def generate_access_codes(amount):
-    """Генерирует amount одноразовых 6-значных кодов."""
     codes = []
     with get_db() as conn:
         for _ in range(amount):
@@ -110,7 +103,6 @@ def generate_access_codes(amount):
     return codes
 
 
-# ---------- Telegram API ----------
 def telegram_request(method, payload=None):
     if not BOT_TOKEN:
         return None
@@ -143,7 +135,6 @@ def send_message(chat_id, text, reply_markup=None):
 
 
 def extract_user_from_init_data(init_data):
-    """Возвращает (telegram_id, username, first_name) или (None, ...)."""
     try:
         from urllib.parse import parse_qs
         parsed = parse_qs(init_data)
@@ -158,7 +149,6 @@ def extract_user_from_init_data(init_data):
         return None, "нет_юзернейма", "Пользователь"
 
 
-# ---------- Эндпоинты ----------
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
@@ -171,10 +161,8 @@ def health():
 
 @app.post("/api/verify_code")
 def verify_code():
-    """Проверяет одноразовый код и открывает доступ пользователю."""
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip()
-print(f"DEBUG verify_code: received code={code!r}, telegram_id={telegram_id}")
     init_data = data.get("initData", "")
     telegram_id, _, _ = extract_user_from_init_data(init_data)
 
@@ -186,9 +174,6 @@ print(f"DEBUG verify_code: received code={code!r}, telegram_id={telegram_id}")
     with get_db() as conn:
         row = conn.execute("SELECT is_used FROM access_codes WHERE code = ?", (code,)).fetchone()
         if not row:
-with get_db() as conn:
-    all_codes = [r["code"] for r in conn.execute("SELECT code FROM access_codes").fetchall()]
-print(f"DEBUG verify_code: codes in DB={all_codes}")
             return jsonify({"error": "Неверный код"}), 404
         if row["is_used"]:
             return jsonify({"error": "Этот код уже использован"}), 400
@@ -208,14 +193,12 @@ print(f"DEBUG verify_code: codes in DB={all_codes}")
 
 @app.get("/api/chests")
 def get_chests():
-    """Возвращает сундуки для текущего пользователя (по initData)."""
     init_data = request.args.get("initData", "")
     telegram_id, _, _ = extract_user_from_init_data(init_data)
 
     if not telegram_id:
         return jsonify({"error": "Не удалось определить пользователя"}), 401
 
-    # Проверка блокировки и доступа
     with get_db() as conn:
         user = conn.execute(
             "SELECT is_blocked, has_opened FROM users WHERE telegram_id = ?",
@@ -251,7 +234,6 @@ def get_chests():
 
 @app.post("/api/open_chest")
 def open_chest():
-    """Открывает выбранный сундук, если пользователь ещё не открывал."""
     data = request.get_json(silent=True) or {}
     init_data = data.get("initData", "")
     chest_number = data.get("chest_number")
@@ -309,7 +291,6 @@ def open_chest():
     return jsonify({"prize": prize})
 
 
-# ---------- Webhook и админ-команды ----------
 @app.post("/telegram/webhook")
 def telegram_webhook():
     update = request.get_json(silent=True) or {}
@@ -324,7 +305,6 @@ def telegram_webhook():
     chat_id = chat["id"]
     telegram_id = user.get("id")
 
-    # /start
     if text == "/start":
         send_message(
             chat_id,
@@ -338,7 +318,6 @@ def telegram_webhook():
         )
         return jsonify({"ok": True})
 
-    # Только для админа
     if telegram_id != ADMIN_ID:
         return jsonify({"ok": True})
 
@@ -349,7 +328,7 @@ def telegram_webhook():
         if codes:
             send_message(chat_id, "Сгенерированы коды доступа:\n" + "\n".join(codes))
         else:
-            send_message(chat_id, "Не удалось сгенерировать коды (возможно, совпадение). Попробуй ещё раз.")
+            send_message(chat_id, "Не удалось сгенерировать коды.")
 
     elif text.startswith("/allow"):
         parts = text.split()
@@ -400,6 +379,17 @@ def telegram_webhook():
         else:
             send_message(chat_id, "Использование: /unblock <telegram_id>")
 
+    elif text == "/listcodes":
+        with get_db() as conn:
+            rows = conn.execute("SELECT code, is_used FROM access_codes").fetchall()
+        if rows:
+            lines = ["Коды в БД:"]
+            for r in rows:
+                lines.append(f"{r['code']} (used={r['is_used']})")
+            send_message(chat_id, "\n".join(lines))
+        else:
+            send_message(chat_id, "В БД кодов нет.")
+
     elif text == "/stats":
         with get_db() as conn:
             rows = conn.execute(
@@ -416,9 +406,7 @@ def telegram_webhook():
     return jsonify({"ok": True})
 
 
-# ---------- Самопинг против сна на Render ----------
 def self_ping_loop():
-    """Каждые 10 минут дергает /health, чтобы Render не усыплял сервис."""
     if not WEBAPP_URL:
         return
     time.sleep(30)
@@ -427,13 +415,12 @@ def self_ping_loop():
             requests.get(f"{WEBAPP_URL}/health", timeout=10)
         except Exception:
             pass
-        time.sleep(600)  # 10 минут
+        time.sleep(600)
 
 
 init_db()
 set_webhook()
 
-# Запускаем самопинг в фоне (только в продакшене, когда есть WEBAPP_URL)
 if os.getenv("PORT"):
     threading.Thread(target=self_ping_loop, daemon=True).start()
 
