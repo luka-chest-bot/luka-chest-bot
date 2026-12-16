@@ -26,6 +26,20 @@ def get_db():
 def init_db():
     with get_db() as conn:
         # Пользователи
+conn.execute("""
+    CREATE TABLE IF NOT EXISTS access_codes (
+        code TEXT PRIMARY KEY,
+        is_used INTEGER NOT NULL DEFAULT 0,
+        used_by INTEGER,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+""")
+conn.execute("""
+    CREATE TABLE IF NOT EXISTS allowed_users (
+        telegram_id INTEGER PRIMARY KEY,
+        allowed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+""")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 telegram_id INTEGER PRIMARY KEY,
