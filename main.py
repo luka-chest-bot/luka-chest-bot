@@ -174,6 +174,7 @@ def verify_code():
     """Проверяет одноразовый код и открывает доступ пользователю."""
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip()
+print(f"DEBUG verify_code: received code={code!r}, telegram_id={telegram_id}")
     init_data = data.get("initData", "")
     telegram_id, _, _ = extract_user_from_init_data(init_data)
 
