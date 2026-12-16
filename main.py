@@ -186,6 +186,9 @@ print(f"DEBUG verify_code: received code={code!r}, telegram_id={telegram_id}")
     with get_db() as conn:
         row = conn.execute("SELECT is_used FROM access_codes WHERE code = ?", (code,)).fetchone()
         if not row:
+with get_db() as conn:
+    all_codes = [r["code"] for r in conn.execute("SELECT code FROM access_codes").fetchall()]
+print(f"DEBUG verify_code: codes in DB={all_codes}")
             return jsonify({"error": "Неверный код"}), 404
         if row["is_used"]:
             return jsonify({"error": "Этот код уже использован"}), 400
